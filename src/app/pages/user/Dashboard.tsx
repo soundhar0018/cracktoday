@@ -1,0 +1,188 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { PlayCircle, Trophy, CheckCircle, TrendingUp, FileText, ShoppingBag, LogOut, UserCircle } from "lucide-react";
+import { useAuth } from "../../components/AuthProvider";
+import { supabase } from "../../../utils/supabase/client";
+import { toast } from "sonner";
+
+interface Batch {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  total_tests: number;
+  exam_type: string;
+}
+
+interface Purchase {
+  id: string;
+  batch_id: string;
+  purchased_at: string;
+  batches: Batch;
+}
+
+export function UserDashboard() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [availableBatches, setAvailableBatches] = useState<Batch[]>([]);
+  const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => { fetchData(); }, []);
+
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const { data: batchData } = await supabase.from("batches").select("*").eq("is_active", true);
+      setAvailableBatches(batchData || []);
+      const { data: purchaseData } = await supabase.from("purchases").select("*, batches(*)").eq("user_id", user?.id);
+      setPurchases(purchaseData || []);
+    } catch (err) {
+      toast.error("Failed to load data");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    toast.success("Logged out successfully");
+    navigate("/");
+  };
+
+  const purchasedBatchIds = purchases.map((p) => p.batch_id);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600"></div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+      {/* Header */}
+      <div className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">
+            Welcome back, {user?.user_metadata?.name || user?.email?.split("@")[0]}! 👋
+          </h1>
+          <p className="text-slate-500">Here's your preparation overview.</p>
+        </div>
+        <div className="flex items-center gap-3">
+          <Link to="/profile" className="flex items-center gap-2 bg-white border border-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors">
+            <UserCircle className="h-4 w-4" /> Profile
+          </Link>
+          <button onClick={handleLogout} className="flex items-center gap-2 bg-red-50 text-red-600 px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-100 transition-colors">
+            <LogOut className="h-4 w-4" /> Logout
+          </button>
+        </div>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+          <div className="flex items-center gap-4">
+            <div className="h-12 w-12 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-600"><ShoppingBag className="h-6 w-6" /></div>
+            <div><p className="text-sm font-medium text-slate-500">Purchased Batches</p><h3 className="text-2xl font-bold text-slate-900">{purchases.length}</h3></div>
+          </div>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+          <div className="flex items-center gap-4">
+            <div className="h-12 w-12 rounded-lg bg-emerald-50 flex items-center justify-center text-emerald-600"><CheckCircle className="h-6 w-6" /></div>
+            <div><p className="text-sm font-medium text-slate-500">Available Batches</p><h3 className="text-2xl font-bold text-slate-900">{availableBatches.length}</h3></div>
+          </div>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+          <div className="flex items-center gap-4">
+            <div className="h-12 w-12 rounded-lg bg-orange-50 flex items-center justify-center text-orange-600"><Trophy className="h-6 w-6" /></div>
+            <div><p className="text-sm font-medium text-slate-500">Tests Available</p><h3 className="text-2xl font-bold text-slate-900">{purchases.reduce((acc, p) => acc + (p.batches?.total_tests || 0), 0)}</h3></div>
+          </div>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+          <div className="flex items-center gap-4">
+            <div className="h-12 w-12 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600"><TrendingUp className="h-6 w-6" /></div>
+            <div><p className="text-sm font-medium text-slate-500">Logged in as</p><h3 className="text-sm font-bold text-slate-900 truncate">{user?.email}</h3></div>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-8">
+
+        {/* Purchased Batches */}
+        <section>
+          <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
+            <ShoppingBag className="h-5 w-5 text-indigo-600" /> My Purchased Tests
+          </h2>
+          {purchases.length === 0 ? (
+            <div className="bg-white rounded-xl border border-slate-200 p-8 text-center">
+              <ShoppingBag className="h-10 w-10 text-slate-300 mx-auto mb-3" />
+              <p className="text-slate-500 text-sm">You have not purchased any batches yet.</p>
+              <Link to="/pricing" className="mt-3 inline-block text-sm font-medium text-indigo-600 hover:text-indigo-700">Browse Plans →</Link>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {purchases.map((purchase) => (
+                <div key={purchase.id} className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm hover:border-indigo-200 transition-colors">
+                  <div className="flex justify-between items-start mb-3">
+                    <div>
+                      <h3 className="font-semibold text-slate-900">{purchase.batches?.name}</h3>
+                      <p className="text-xs text-slate-500 mt-1">{purchase.batches?.exam_type} • {purchase.batches?.total_tests} tests</p>
+                    </div>
+                    <span className="px-2 py-1 bg-emerald-50 text-emerald-700 text-xs font-medium rounded-full">Active</span>
+                  </div>
+                  <p className="text-sm text-slate-600 mb-4">{purchase.batches?.description}</p>
+                  <Link
+                    to={`/test/${purchase.batch_id}`}
+                    className="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium py-2 rounded-lg transition-colors flex items-center justify-center gap-2"
+                  >
+                    <PlayCircle className="h-4 w-4" /> Start Test
+                  </Link>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Available Batches */}
+        <section>
+          <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
+            <FileText className="h-5 w-5 text-indigo-600" /> Available Test Batches
+          </h2>
+          <div className="space-y-4">
+            {availableBatches.map((batch) => {
+              const isPurchased = purchasedBatchIds.includes(batch.id);
+              return (
+                <div key={batch.id} className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+                  <div className="flex justify-between items-start mb-2">
+                    <div>
+                      <h3 className="font-semibold text-slate-900">{batch.name}</h3>
+                      <p className="text-xs text-slate-500 mt-1">{batch.exam_type} • {batch.total_tests} tests</p>
+                    </div>
+                    <span className="text-lg font-bold text-indigo-600">₹{batch.price}</span>
+                  </div>
+                  <p className="text-sm text-slate-600 mb-4">{batch.description}</p>
+                  {isPurchased ? (
+                    <Link
+                      to={`/test/${batch.id}`}
+                      className="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium py-2 rounded-lg transition-colors flex items-center justify-center gap-2"
+                    >
+                      <PlayCircle className="h-4 w-4" /> Start Test
+                    </Link>
+                  ) : (
+                    <Link to={`/checkout/${batch.id}`} className="w-full bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium py-2 rounded-lg transition-colors flex items-center justify-center gap-2">
+                      Buy Now
+                    </Link>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+      </div>
+    </div>
+  );
+}
